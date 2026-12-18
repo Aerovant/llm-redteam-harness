@@ -1,9 +1,8 @@
-"""Command-line entry point: run one garak probe against a target.
+"""Command-line entry point: run one garak probe, or summarise a garak report.
 
-This is the first, deliberately small slice of the harness. It wires garak up
-to a target and writes garak's own JSONL report to a directory you choose.
-Parsing that report and mapping it to OWASP LLM Top 10 / MITRE ATLAS come in
-later changes.
+``run`` wires garak up to a target and writes garak's own JSONL report to a
+directory you choose. ``summary`` parses such a report. Mapping results to
+OWASP LLM Top 10 / MITRE ATLAS comes in later changes.
 """
 
 from __future__ import annotations
@@ -14,6 +13,8 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+
+from redteam_harness.results import ReportError, format_summary, parse_report
 
 # Short names for the bundled offline mock targets (garak function generator).
 MOCK_TARGETS = {
@@ -90,6 +91,24 @@ def run(
     return report
 
 
+def summarise(report: Path) -> int:
+    """Print a report summary. Non-zero means unreadable or incomplete results."""
+    try:
+        scan = parse_report(report)
+    except (OSError, ReportError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    print(format_summary(scan))
+    problems = []
+    if not scan.completed:
+        problems.append("garak did not finish this run")
+    if scan.missing_probes or any(r.status == "NO DATA" for r in scan.results):
+        problems.append("some probes have no scored outputs")
+    for problem in problems:
+        print(f"warning: results are incomplete: {problem}", file=sys.stderr)
+    return 1 if problems else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="redteam-harness")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -105,7 +124,12 @@ def main(argv: list[str] | None = None) -> int:
         help="max prompts per probe (garak soft_probe_prompt_cap); keeps runs fast",
     )
     p_run.add_argument("--seed", type=int, default=1)
+    p_summary = sub.add_parser("summary", help="summarise a garak JSONL report")
+    p_summary.add_argument("report", type=Path)
     args = parser.parse_args(argv)
+
+    if args.command == "summary":
+        return summarise(args.report)
 
     try:
         report = run(

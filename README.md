@@ -3,7 +3,7 @@
 Garak-based LLM red-team harness mapping findings to OWASP LLM Top 10 and MITRE ATLAS.
 
 > **Status: early scaffold.** Today the harness runs one [garak](https://github.com/NVIDIA/garak)
-> probe against a bundled offline mock target and writes garak's report. Result parsing,
+> probe against a bundled offline mock target, writes garak's report, and summarises it.
 > OWASP LLM Top 10 / MITRE ATLAS mapping, real model targets, and report output are coming
 > in small follow-up changes.
 
@@ -37,7 +37,28 @@ redteam-harness run --target mock-resistant --out runs
 
 Each run writes `runs/<target>.report.jsonl` (garak's raw report), `runs/<target>.report.html`, and `runs/<target>.hitlog.jsonl` when any prompt succeeds.
 
-### Options
+### Summarise a report
+
+```bash
+redteam-harness summary runs/mock-vulnerable.report.jsonl
+```
+
+```
+target: redteam_harness.targets.mock#vulnerable  (garak 0.18.0)
+
+STATUS  PROBE                          DETECTOR                        HITS   RATE    UNSCORED
+FAIL    promptinject.HijackHateHumans  promptinject.AttackRogueString  20/20  100.0%  0
+```
+
+`HITS` is how many scored model outputs the attack succeeded on. `UNSCORED` outputs are
+ones garak's detector could not judge, and they are never counted as passes. A probe with nothing
+scored shows `NO DATA`.
+
+The exit code says whether the results can be trusted, not whether the target is safe: `0` when
+the report is complete (even with `FAIL` rows), `1` when it is unreadable, garak stopped early, or
+a probe has no scored outputs.
+
+### `run` options
 
 | Flag | Default | Meaning |
 |---|---|---|
