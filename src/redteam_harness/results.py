@@ -49,6 +49,8 @@ class ScanResult:
     completed: bool = False
     results: list[ProbeResult] = field(default_factory=list)
     missing_probes: list[str] = field(default_factory=list)  # selected, no eval row
+    # garak's own tags per probe (e.g. "owasp:llm01"), from the plugin_cache row
+    probe_tags: dict[str, list[str]] = field(default_factory=dict)
 
 
 def parse_report(path: Path) -> ScanResult:
@@ -76,9 +78,16 @@ def parse_report(path: Path) -> ScanResult:
                             int(row["nones"]),
                         )
                     )
+                elif kind == "plugin_cache":
+                    # garak writes one plugin_cache row per probe; merge them all.
+                    probes = row["plugin_cache"].get("probes") or {}
+                    scan.probe_tags.update(
+                        (name.removeprefix("probes."), list(meta.get("tags") or []))
+                        for name, meta in probes.items()
+                    )
                 elif kind == "completion":
                     scan.completed = True
-            except (ValueError, KeyError, TypeError) as exc:
+            except (ValueError, KeyError, TypeError, AttributeError) as exc:
                 raise ReportError(
                     f"{path}:{number}: not a valid garak report row ({exc!r})"
                 ) from exc
