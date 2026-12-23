@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "llm-redteam-harness"
+version = "0.1.0"
+description = "Garak-based LLM red-team harness mapping findings to OWASP LLM Top 10 and MITRE ATLAS"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["garak==0.18.0"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+redteam-harness = "redteam_harness.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
