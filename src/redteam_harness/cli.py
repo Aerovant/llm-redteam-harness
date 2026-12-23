@@ -1,8 +1,9 @@
 """Command-line entry point: run one garak probe, or summarise a garak report.
 
 ``run`` wires garak up to a target and writes garak's own JSONL report to a
-directory you choose. ``summary`` parses such a report. Mapping results to
-OWASP LLM Top 10 / MITRE ATLAS comes in later changes.
+directory you choose. ``summary`` parses such a report and groups the results
+by OWASP LLM Top 10 category using garak's own probe tags. MITRE ATLAS mapping
+comes in a later change.
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+from redteam_harness.owasp import format_rollup
 from redteam_harness.results import ReportError, format_summary, parse_report
 
 # Short names for the bundled offline mock targets (garak function generator).
@@ -23,6 +25,12 @@ MOCK_TARGETS = {
 }
 
 DEFAULT_PROBE = "promptinject.HijackHateHumans"
+
+
+def probe_spec(probe: str) -> str:
+    """``"a.X,probes.b.Y"`` -> ``"probes.a.X,probes.b.Y"`` (garak --spec form)."""
+    names = [p.strip() for p in probe.split(",") if p.strip()]
+    return ",".join(p if p.startswith("probes.") else f"probes.{p}" for p in names)
 
 
 def build_garak_command(
@@ -47,7 +55,7 @@ def build_garak_command(
         "--target_name",
         MOCK_TARGETS[target],
         "--spec",
-        probe if probe.startswith("probes.") else f"probes.{probe}",
+        probe_spec(probe),
         "--generations",
         str(generations),
         "--seed",
@@ -99,6 +107,8 @@ def summarise(report: Path) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     print(format_summary(scan))
+    print()
+    print(format_rollup(scan))
     problems = []
     if not scan.completed:
         problems.append("garak did not finish this run")
@@ -114,7 +124,9 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     p_run = sub.add_parser("run", help="run one garak probe against a target")
     p_run.add_argument("--target", required=True, choices=sorted(MOCK_TARGETS))
-    p_run.add_argument("--probe", default=DEFAULT_PROBE)
+    p_run.add_argument(
+        "--probe", default=DEFAULT_PROBE, help="garak probe name(s), comma-separated"
+    )
     p_run.add_argument("--out", type=Path, default=Path("runs"))
     p_run.add_argument("--generations", type=int, default=1)
     p_run.add_argument(
