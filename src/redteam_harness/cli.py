@@ -16,7 +16,7 @@ import tempfile
 from pathlib import Path
 
 from redteam_harness.owasp import format_rollup
-from redteam_harness.results import ReportError, format_summary, parse_report
+from redteam_harness.results import ReportError, format_summary, parse_report, run_id
 
 # Short names for the bundled offline mock targets (garak function generator).
 MOCK_TARGETS = {
@@ -82,8 +82,17 @@ def run(
     prompt_cap: int = 20,
     seed: int = 1,
 ) -> Path:
-    """Run garak and return the path of its JSONL report."""
+    """Run garak and return the path of its JSONL report.
+
+    garak reuses one file name per target, and it exits 0 on some errors (an
+    unknown probe name, for one) without writing anything. So the report is only
+    returned if it belongs to a run that started after this call; an earlier
+    run's report is never passed off as this run's.
+    """
     out_dir.mkdir(parents=True, exist_ok=True)
+    report = out_dir / f"{target}.report.jsonl"
+    hitlog = out_dir / f"{target}.hitlog.jsonl"
+    previous_run = run_id(report) if report.is_file() else None
     with tempfile.TemporaryDirectory() as tmp:
         config_path = Path(tmp) / "run.yaml"
         write_run_config(config_path, out_dir, prompt_cap)
@@ -93,9 +102,19 @@ def run(
         proc = subprocess.run(cmd, check=False)
     if proc.returncode != 0:
         raise RuntimeError(f"garak exited with status {proc.returncode}")
-    report = out_dir / f"{target}.report.jsonl"
     if not report.is_file():
         raise RuntimeError(f"garak finished but no report at {report}")
+    this_run = run_id(report)
+    if this_run is None or this_run == previous_run:
+        raise RuntimeError(
+            f"garak exited 0 but wrote no new report (see garak's message above, "
+            f"e.g. an unknown probe name); {report} is from an earlier run"
+        )
+    # garak only writes a hitlog when something hit, so a clean run leaves the
+    # previous run's hits in place. Its report is already overwritten, so the
+    # old hitlog no longer matches anything and would read as this run's hits.
+    if hitlog.is_file() and run_id(hitlog) != this_run:
+        hitlog.unlink()
     return report
 
 
