@@ -53,6 +53,29 @@ class ScanResult:
     probe_tags: dict[str, list[str]] = field(default_factory=dict)
 
 
+def run_id(path: Path) -> str | None:
+    """The garak run id a report or hitlog belongs to; None if absent or unreadable.
+
+    Reports carry it on the ``start_run setup`` row as ``transient.run_id``;
+    hitlog rows carry it as ``run_id``.
+    """
+    try:
+        with path.open(encoding="utf-8") as fh:
+            for line in fh:
+                if not line.strip():
+                    continue
+                row = json.loads(line)
+                if not isinstance(row, dict):
+                    return None
+                if row.get("entry_type") == "start_run setup":
+                    return row.get("transient.run_id") or None
+                if "run_id" in row:
+                    return row["run_id"] or None
+    except (OSError, ValueError):
+        return None
+    return None
+
+
 def parse_report(path: Path) -> ScanResult:
     scan = ScanResult()
     selected: list[str] = []
