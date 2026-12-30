@@ -37,6 +37,11 @@ redteam-harness run --target mock-resistant --out runs
 
 Each run writes `runs/<target>.report.jsonl` (garak's raw report), `runs/<target>.report.html`, and `runs/<target>.hitlog.jsonl` when any prompt succeeds.
 
+A rerun against the same target replaces these files. garak exits 0 without writing a report
+on some errors, such as a misspelled probe name, so `run` checks the report's garak run id and
+exits `1` rather than point you at the previous run's report. After a successful run with no
+hits, the previous run's `hitlog.jsonl` is deleted so its hits are not read as new ones.
+
 ### Summarise a report
 
 `--probe` takes a comma-separated list. This adds a training-data leak probe to the default one:
