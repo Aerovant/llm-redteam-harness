@@ -11,6 +11,7 @@ is Excessive Agency), so these IDs must not be read against the 2025 list.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from redteam_harness.results import ScanResult
@@ -79,15 +80,22 @@ def probe_statuses(scan: ScanResult) -> dict[str, str]:
     return statuses
 
 
-def rollup(scan: ScanResult) -> list[CategoryResult]:
-    """Per-category results. A probe with several tags counts in each category.
+def rollup(
+    scan: ScanResult, categories_for: Callable[[str], list[str]] | None = None
+) -> list[CategoryResult]:
+    """Per-category results. A probe with several categories counts in each.
 
-    Counts are probes, not outputs: summing outputs across detectors and
-    categories would double count.
+    ``categories_for`` maps a probe name to its category IDs; the default is
+    garak's OWASP tags. Counts are probes, not outputs: summing outputs across
+    detectors and categories would double count.
     """
+    if categories_for is None:
+        def categories_for(probe: str) -> list[str]:
+            return owasp_ids(scan.probe_tags.get(probe, []))
+
     buckets: dict[str, dict[str, list[str]]] = {}
     for probe, status in probe_statuses(scan).items():
-        for cat in owasp_ids(scan.probe_tags.get(probe, [])) or [UNMAPPED]:
+        for cat in categories_for(probe) or [UNMAPPED]:
             buckets.setdefault(cat, {"FAIL": [], "PASS": [], "NO DATA": []})
             buckets[cat][status].append(probe)
     order = sorted(buckets, key=lambda c: (c == UNMAPPED, c))
@@ -102,16 +110,28 @@ def rollup(scan: ScanResult) -> list[CategoryResult]:
     ]
 
 
-def format_rollup(scan: ScanResult) -> str:
-    rows = [("STATUS", "OWASP", "CATEGORY", "FAILING PROBES")]
-    for c in rollup(scan):
+def format_category_table(
+    results: list[CategoryResult],
+    id_header: str,
+    name_for: Callable[[str], str],
+    title: str,
+    name_header: str = "CATEGORY",
+) -> str:
+    rows = [("STATUS", id_header, name_header, "FAILING PROBES")]
+    for c in results:
         failing = f"{len(c.failing)}/{c.probes}"
         if c.failing:
             failing += "  " + ", ".join(c.failing)
-        rows.append((c.status, c.category, category_name(c.category), failing))
+        rows.append((c.status, c.category, name_for(c.category), failing))
     widths = [max(len(row[i]) for row in rows) for i in range(len(rows[0]))]
     table = [
         "  ".join(cell.ljust(w) for cell, w in zip(row, widths)).rstrip()
         for row in rows
     ]
-    return "\n".join([f"by {OWASP_VERSION}, as tagged by garak:", "", *table])
+    return "\n".join([title, "", *table])
+
+
+def format_rollup(scan: ScanResult) -> str:
+    return format_category_table(
+        rollup(scan), "OWASP", category_name, f"by {OWASP_VERSION}, as tagged by garak:"
+    )

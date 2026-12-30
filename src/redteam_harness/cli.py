@@ -2,8 +2,8 @@
 
 ``run`` wires garak up to a target and writes garak's own JSONL report to a
 directory you choose. ``summary`` parses such a report and groups the results
-by OWASP LLM Top 10 category using garak's own probe tags. MITRE ATLAS mapping
-comes in a later change.
+by OWASP LLM Top 10 category (garak's own probe tags) and by MITRE ATLAS
+technique (this harness's mapping, see ``atlas.py``).
 """
 
 from __future__ import annotations
@@ -15,6 +15,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+from redteam_harness.atlas import format_atlas_rollup
 from redteam_harness.owasp import format_rollup
 from redteam_harness.results import ReportError, format_summary, parse_report, run_id
 
@@ -128,6 +129,8 @@ def summarise(report: Path) -> int:
     print(format_summary(scan))
     print()
     print(format_rollup(scan))
+    print()
+    print(format_atlas_rollup(scan))
     problems = []
     if not scan.completed:
         problems.append("garak did not finish this run")
